@@ -1,0 +1,183 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id           String   @id @default(uuid())
+  phone        String?  @unique
+  email        String?  @unique
+  password     String
+  nickname     String?
+  avatar       String?
+  signature    String?  @default("")
+  status       UserStatus @default(ONLINE)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  sentMessages     Message[]       @relation("SentMessages")
+  receivedMessages Message[]       @relation("ReceivedMessages")
+  groupMessages    GroupMessage[]
+  friendsInitiated Friendship[]    @relation("FriendshipInitiator")
+  friendsReceived  Friendship[]    @relation("FriendshipReceiver")
+  friendRequests   FriendRequest[] @relation("FriendRequestFrom")
+  receivedRequests FriendRequest[] @relation("FriendRequestTo")
+  groupsCreated    Group[]         @relation("GroupCreator")
+  groupMemberships GroupMember[]
+  blacklisted      Blacklist[]     @relation("BlacklistUser")
+  blockedBy        Blacklist[]     @relation("BlacklistBlocked")
+
+  @@map("users")
+}
+
+enum UserStatus {
+  ONLINE
+  OFFLINE
+  AWAY
+  BUSY
+}
+
+model Friendship {
+  id         String   @id @default(uuid())
+  initiatorId String
+  receiverId  String
+  status      FriendshipStatus @default(PENDING)
+  remark      String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  initiator User @relation("FriendshipInitiator", fields: [initiatorId], references: [id])
+  receiver User @relation("FriendshipReceiver", fields: [receiverId], references: [id])
+
+  @@unique([initiatorId, receiverId])
+  @@map("friendships")
+}
+
+enum FriendshipStatus {
+  PENDING
+  ACCEPTED
+  REJECTED
+}
+
+model FriendRequest {
+  id         String   @id @default(uuid())
+  fromUserId String
+  toUserId   String
+  message    String?
+  status     FriendRequestStatus @default(PENDING)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  fromUser User @relation("FriendRequestFrom", fields: [fromUserId], references: [id])
+  toUser   User @relation("FriendRequestTo", fields: [toUserId], references: [id])
+
+  @@unique([fromUserId, toUserId])
+  @@map("friend_requests")
+}
+
+enum FriendRequestStatus {
+  PENDING
+  ACCEPTED
+  REJECTED
+  IGNORED
+}
+
+model Blacklist {
+  id         String   @id @default(uuid())
+  userId     String
+  blockedId  String
+  createdAt  DateTime @default(now())
+
+  user    User @relation("BlacklistUser", fields: [userId], references: [id])
+  blocked User @relation("BlacklistBlocked", fields: [blockedId], references: [id])
+
+  @@unique([userId, blockedId])
+  @@map("blacklists")
+}
+
+model Group {
+  id          String   @id @default(uuid())
+  name        String
+  avatar      String?
+  description String?
+  creatorId   String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  creator   User          @relation("GroupCreator", fields: [creatorId], references: [id])
+  members   GroupMember[]
+  messages  GroupMessage[]
+
+  @@map("groups")
+}
+
+model GroupMember {
+  id        String   @id @default(uuid())
+  groupId   String
+  userId    String
+  role      GroupRole @default(MEMBER)
+  joinedAt  DateTime @default(now())
+
+  group User  @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  user  Group @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([groupId, userId])
+  @@map("group_members")
+}
+
+enum GroupRole {
+  OWNER
+  ADMIN
+  MEMBER
+}
+
+model Message {
+  id          String   @id @default(uuid())
+  senderId    String
+  receiverId  String
+  content     String
+  type        MessageType @default(TEXT)
+  status      MessageStatus @default(SENT)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  sender   User   @relation("SentMessages", fields: [senderId], references: [id])
+  receiver User  @relation("ReceivedMessages", fields: [receiverId], references: [id])
+
+  @@index([senderId, receiverId])
+  @@map("messages")
+}
+
+enum MessageType {
+  TEXT
+  IMAGE
+  FILE
+  VOICE
+  VIDEO
+}
+
+enum MessageStatus {
+  SENDING
+  SENT
+  DELIVERED
+  READ
+}
+
+model GroupMessage {
+  id        String   @id @default(uuid())
+  groupId   String
+  senderId  String
+  content   String
+  type      MessageType @default(TEXT)
+  createdAt DateTime @default(now())
+
+  group  Group @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  sender User  @relation(fields: [senderId], references: [id])
+
+  @@index([groupId])
+  @@map("group_messages")
+}
